@@ -1,108 +1,169 @@
+
 import os
-from PIL import Image
+import shutil
+from tqdm import tqdm
+
+# ======================== 路径配置 ========================
+
+src_dir = "/project/Shan/MMSAM3D-main/data/AutoPET/Test"
+dst_dir = "/project/Shan/RII-Mamba/datasets/AutoPET/Train_Folder"
+
+# 创建目标文件夹
+ct_dir = os.path.join(dst_dir, "CT")
+mask_dir = os.path.join(dst_dir, "mask")
+pet_dir = os.path.join(dst_dir, "PET")
+
+for folder in [ct_dir, mask_dir, pet_dir]:
+    os.makedirs(folder, exist_ok=True)
+
+# ======================== 遍历并复制图像 ========================
+
+suffix_map = {
+    "_CT.png": ct_dir,
+    "_mask.png": mask_dir,
+    "_PET.png": pet_dir
+}
+
+counts = {"CT": 0, "mask": 0, "PET": 0}
+skipped = 0
+
+for root, dirs, files in os.walk(src_dir):
+    for file in files:
+        if not file.endswith(".png"):
+            continue
+
+        for suffix, target_dir in suffix_map.items():
+            if file.endswith(suffix):
+                src_path = os.path.join(root, file)
+                dst_path = os.path.join(target_dir, file)
+
+                shutil.copy2(src_path, dst_path)
+
+                key = suffix.replace(".png", "").replace("_", "")
+                counts[key] += 1
+                break
+        else:
+            skipped += 1
+
+# ======================== 统计结果 ========================
+
+print("\n========== AutoPET Dataset Copy Summary ==========")
+print(f"CT images:   {counts['CT']}")
+print(f"Mask images: {counts['mask']}")
+print(f"PET images:  {counts['PET']}")
+print(f"Skipped:     {skipped}")
+print(f"\nOutput directory: {dst_dir}")
+print("==================================================")
+
+
+
+import os
+import shutil
 import numpy as np
+from PIL import Image
+from tqdm import tqdm
 
-# Directory paths
-mask_dir = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/mask"
-pet_dir = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/PET"
-output_file = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/mask_ratio.txt"
+# ======================== 路径配置 ========================
 
-threshold = 0.0003  # Foreground ratio threshold
+src_dir = "/project/Shan/RII-Mamba/datasets/AutoPET/Train_Folder"
 
-with open(output_file, 'w', encoding='utf-8') as f:
-    for filename in os.listdir(mask_dir):
-        if filename.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tif')):
-            mask_path = os.path.join(mask_dir, filename)
-            try:
-                img = Image.open(mask_path).convert('L')  # Convert to grayscale
-                mask = np.array(img)
-            except Exception as e:
-                print(f"Failed to read image: {mask_path}, Error: {e}")
-                continue
+src_mask = os.path.join(src_dir, "mask")
+src_ct = os.path.join(src_dir, "CT")
+src_pet = os.path.join(src_dir, "PET")
 
-            total_pixels = mask.size
-            foreground_pixels = np.count_nonzero(mask)
-            ratio = foreground_pixels / total_pixels
+tiny_dir = "/project/Shan/RII-Mamba/datasets/AutoPET_tiny/Train_Folder"
+small_dir = "/project/Shan/RII-Mamba/datasets/AutoPET_small/Train_Folder"
 
-            # Write results to the text file
-            line = f"{filename}: {ratio:.6f}\n"
-            f.write(line)
-            print(line.strip())
+# 分类阈值
+threshold = 0.0003
 
-            # Delete the mask and its corresponding PET image if the ratio is below the threshold
-            if ratio <= threshold:
-                # Delete mask image
-                try:
-                    os.remove(mask_path)
-                    print(f"Deleted mask: {filename}")
-                except Exception as e:
-                    print(f"Failed to delete mask: {filename}, Error: {e}")
+# 创建目标文件夹
+for base_dir in [tiny_dir, small_dir]:
+    for folder in ["mask", "CT", "PET"]:
+        os.makedirs(os.path.join(base_dir, folder), exist_ok=True)
 
-                # Construct the corresponding PET filename
-                pet_filename = filename.replace('_mask', '_PET')
-                pet_path = os.path.join(pet_dir, pet_filename)
-                if os.path.exists(pet_path):
-                    try:
-                        os.remove(pet_path)
-                        print(f"Deleted PET image: {pet_filename}")
-                    except Exception as e:
-                        print(f"Failed to delete PET image: {pet_filename}, Error: {e}")
-                else:
-                    print(f"Corresponding PET image not found: {pet_filename}")
+# ======================== 遍历 Mask 并分类 ========================
 
-print(f"Processing completed. Results saved to {output_file}")
+counts = {
+    "tiny": 0,
+    "small": 0,
+    "missing_ct": 0,
+    "missing_pet": 0,
+    "empty_mask": 0
+}
 
+for mask_name in tqdm(sorted(os.listdir(src_mask))):
 
-# import os
-# from PIL import Image
-# import numpy as np
+    if not mask_name.endswith(".png"):
+        continue
 
-# # 文件夹路径
-# mask_dir = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/mask"
-# pet_dir = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/PET"
-# output_file = r"/project/Shan/RII-Mamba/datasets/PCLT20K_tiny/Train_Folder/mask_ratio.txt"
+    mask_path = os.path.join(src_mask, mask_name)
 
-# threshold = 0.0003  # 前景占比阈值
+    # 读取 Mask
+    mask = np.array(Image.open(mask_path).convert("L"))
 
-# with open(output_file, 'w', encoding='utf-8') as f:
-#     for filename in os.listdir(mask_dir):
-#         if filename.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tif')):
-#             mask_path = os.path.join(mask_dir, filename)
-#             try:
-#                 img = Image.open(mask_path).convert('L')  # 转灰度
-#                 mask = np.array(img)
-#             except Exception as e:
-#                 print(f"无法读取图像: {mask_path}, 错误: {e}")
-#                 continue
+    # 计算前景像素占比
+    foreground_pixels = np.count_nonzero(mask > 0)
+    total_pixels = mask.shape[0] * mask.shape[1]
 
-#             total_pixels = mask.size
-#             foreground_pixels = np.count_nonzero(mask)
-#             ratio = foreground_pixels / total_pixels
+    if foreground_pixels == 0:
+        counts["empty_mask"] += 1
+        continue
 
-#             # 写入 txt
-#             line = f"{filename}: {ratio:.6f}\n"
-#             f.write(line)
-#             print(line.strip())
+    ratio = foreground_pixels / total_pixels
 
-#             # 如果低于阈值，删除 mask 图像和对应的 PET 图像
-#             if ratio <= threshold:
-#                 # 删除 mask
-#                 try:
-#                     os.remove(mask_path)
-#                     print(f"已删除 mask: {filename}")
-#                 except Exception as e:
-#                     print(f"删除 mask 失败: {filename}, 错误: {e}")
+    # 根据阈值分类
+    if ratio <= threshold:
+        category = "tiny"
+        target_dir = tiny_dir
+    else:
+        category = "small"
+        target_dir = small_dir
 
-#                 # 构造对应 PET 文件名
-#                 pet_filename = filename.replace('_mask', '_PET')
-#                 pet_path = os.path.join(pet_dir, pet_filename)
-#                 if os.path.exists(pet_path):
-#                     try:
-#                         os.remove(pet_path)
-#                         print(f"已删除 PET: {pet_filename}")
-#                     except Exception as e:
-#                         print(f"删除 PET 失败: {pet_filename}, 错误: {e}")
-#                 else:
-#                     print(f"对应 PET 文件不存在: {pet_filename}")
+    # 复制 Mask
+    shutil.copy2(
+        mask_path,
+        os.path.join(target_dir, "mask", mask_name)
+    )
 
-# print(f"处理完成，结果已保存到 {output_file}")
+    # 获取对应 CT 和 PET 文件名
+    prefix = mask_name.replace("_mask.png", "")
+
+    ct_name = prefix + "_CT.png"
+    pet_name = prefix + "_PET.png"
+
+    ct_path = os.path.join(src_ct, ct_name)
+    pet_path = os.path.join(src_pet, pet_name)
+
+    # 同步复制 CT
+    if os.path.exists(ct_path):
+        shutil.copy2(
+            ct_path,
+            os.path.join(target_dir, "CT", ct_name)
+        )
+    else:
+        counts["missing_ct"] += 1
+
+    # 同步复制 PET
+    if os.path.exists(pet_path):
+        shutil.copy2(
+            pet_path,
+            os.path.join(target_dir, "PET", pet_name)
+        )
+    else:
+        counts["missing_pet"] += 1
+
+    counts[category] += 1
+
+# ======================== 统计结果 ========================
+
+print("\n========== AutoPET Lesion Classification ==========")
+print(f"Tiny lesions:  {counts['tiny']}")
+print(f"Small lesions: {counts['small']}")
+print(f"Empty masks:   {counts['empty_mask']}")
+print(f"Missing CT:    {counts['missing_ct']}")
+print(f"Missing PET:   {counts['missing_pet']}")
+print(f"Threshold:     {threshold}")
+print(f"\nTiny output:   {tiny_dir}")
+print(f"Small output:  {small_dir}")
+print("====================================================")
